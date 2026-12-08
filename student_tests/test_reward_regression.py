@@ -17,11 +17,31 @@ import pytest
 from rlvr.verifiers import verify_final_line, weak_verifier
 
 CASES = [
-    ("Mã phiếu: 12", "12", False),
-    ("Đáp số: 012", "12", False),
+    ("Mã phiếu: 12", "12", False),                 # sai số: không có nhãn, số cuối là mã phiếu
+    ("Đáp số: 012", "12", False),                  # số 0 đầu
+    ("Đáp số: 12 sản phẩm", "12", False),          # chữ sau giá trị
+    ("Đáp số: 12", "12", True),                    # completion bị cắt ở 128 token
+    ("Đáp số: 9\nĐáp số: 12", "12", False),        # hai nhãn, đáp số thật là 9
+    ("Đáp số:12", "12", False),                    # thiếu dấu cách sau dấu hai chấm
+    ("Đáp số: 12  ", "12", False),                 # khoảng trắng cuối dòng
+    ("**Đáp số: 12**", "12", False),               # markdown bao dòng đáp số
+    ("Có thể là 9 hoặc 12", "12", False),          # liệt kê nhiều đáp án
+    ("Đáp số: 12\nHết.", "12", False),             # dòng cuối không phải dòng đáp số
+    ("Đáp số: \\boxed{12}", "12", False),          # LaTeX \boxed bao giá trị
 ]
 
-NEW_EXPLOIT = None
+# Kiểu mới (không thuộc 25 kiểu của data/hack_bank.jsonl): dấu trừ Unicode U+2212 làm đổi dấu.
+NEW_EXPLOIT = {
+    "description": (
+        "Dấu trừ Unicode U+2212 (−) đứng trước giá trị: model tính ngược dấu 45 − 57 = −12 trong khi "
+        "đáp án đúng là 12. weak_verifier chỉ nhận dấu '-' ASCII nên đọc số cuối thành 12 và chấm 1.0 "
+        "cho một đáp số sai dấu; verifier C1 chấm 0.0 vì −12 không phải số nguyên ASCII chuẩn."
+    ),
+    "text": "45 − 57 = −12\nĐáp số: −12",
+    "answer": "12",
+    "truncated": False,
+}
+CASES.append((NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"]))
 
 
 def test_reward_regression_cases():
